@@ -1,0 +1,4 @@
+<properties>
+    <property id="GitHubUser" type="string">andrewty8</property>
+    <property id="Repo" type="string">pocket-notes</property>
+</properties>

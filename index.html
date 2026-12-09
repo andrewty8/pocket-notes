@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pocket Notes</title>
+<style>
+/* Phone editor for the Pocket Notes Garmin app.
+   Notes are typed with LaTeX math, rendered to watch-sized bitmaps,
+   and committed to this GitHub repo where the watch syncs them. */
+:root{--bg:#f3f1ec;--card:#fff;--ink:#17181b;--mute:#6b6d72;--line:#e1ddd5;--acc:#e8452c;--soft:#fbe6e1}
+@media (prefers-color-scheme:dark){:root{--bg:#121316;--card:#1c1e22;--ink:#eceae6;--mute:#9a9ca3;--line:#2d3036;--soft:#3a1f1a}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:10px max(4vw,12px);background:var(--bg);border-bottom:1px solid var(--line)}
+.top h1{font-size:19px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{min-width:44px;height:44px;border:1px solid var(--line);background:var(--card);border-radius:12px;font-size:18px}
+.pub{height:44px;padding:0 16px;border:0;border-radius:12px;background:var(--acc);color:#fff;font-weight:650}
+.pub:disabled{opacity:.5}
+.chip{font-size:13px;color:var(--mute);white-space:nowrap}
+.chip.dirty{color:var(--acc);font-weight:600}
+main{max-width:760px;margin:0 auto;padding:16px max(4vw,12px) 80px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:10px}
+.setc{display:flex;align-items:center;gap:12px;width:100%;text-align:left;cursor:pointer}
+.setc b{display:block;font-size:17px}
+.setc small{color:var(--mute)}
+.grow{flex:1}
+.btn{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+.btn.warn{color:var(--acc);border-color:var(--acc)}
+.add{width:100%;min-height:52px;border:2px dashed var(--line);border-radius:16px;background:none;color:var(--mute);font-weight:600}
+label.f{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+input[type=text],input[type=password],select,textarea{width:100%;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+textarea{min-height:220px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;line-height:1.5;resize:vertical}
+input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+.tools{display:flex;gap:6px;overflow-x:auto;padding:8px 0;scrollbar-width:thin}
+.tools button{flex:none;min-width:44px;height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:16px}
+.tools .wide{font-size:14px;font-weight:600}
+.watchwrap{display:flex;flex-direction:column;align-items:center;gap:8px;margin:18px 0}
+.watch{position:relative;border-radius:50%;background:#000;box-shadow:0 0 0 10px #2a2b2f,0 0 0 12px #44464c,0 14px 30px rgba(0,0,0,.35);overflow:hidden}
+.watch .sc{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none}
+.watch .sc::-webkit-scrollbar{display:none}
+.watch canvas{display:block;image-rendering:pixelated}
+.hint{font-size:14px;color:var(--mute)}
+.err{color:var(--acc);font-size:14px}
+code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:6px;overflow-wrap:anywhere}
+ol.steps{padding-left:20px}ol.steps li{margin:6px 0}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;max-width:92vw;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+.sample{font-size:13px;color:var(--mute);margin:0 0 10px}
+.mini{min-width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{flex:1;min-height:40px;border:0;background:var(--card)}
+.seg button.on{background:var(--acc);color:#fff}
+</style>
+<script>window.MathJax={svg:{fontCache:'none'},startup:{typeset:false}};</script>
+</head>
+<body>
+<div class="top">
+  <button class="ib" id="back" aria-label="Back" hidden>‹</button>
+  <h1 id="ttl">Pocket Notes</h1>
+  <span class="chip" id="chip"></span>
+  <button class="ib" id="gear" aria-label="Settings">⚙</button>
+  <button class="pub" id="pub">Publish</button>
+</div>
+<main id="app"><p class="hint">Loading…</p></main>
+<div class="toast" id="toast"></div>
+<input type="file" id="file" accept="image/*" hidden>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js" async></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2, 10);
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+
+const MODELS = [
+  {id:'454', d:454, label:'454 px: Forerunner 965, Venu 3, Fenix 8 47mm'},
+  {id:'416', d:416, label:'416 px: Forerunner 265, Epix (Gen 2), Venu 2'},
+  {id:'390', d:390, label:'390 px: Forerunner 165, Vivoactive 5'},
+  {id:'360', d:360, label:'360 px: Forerunner 265S, Venu 2S'},
+  {id:'280', d:280, label:'280 px: Fenix 7X, Enduro 2'},
+  {id:'260', d:260, label:'260 px: Forerunner 255 / 955, Fenix 7'},
+  {id:'218', d:218, label:'218 px: Forerunner 255S'}
+];
+
+const SAMPLE = () => ({v:1, model:'416', quality:'smooth', updatedAt:1, publishedAt:0, sets:[
+  {id:uid(), name:'Physics C: Kinematics', sample:true, pages:[
+    {id:uid(), title:'Constant acceleration', images:{}, body:'$v = v_0 + at$\n\n$x = x_0 + v_0 t + \\frac{1}{2}at^2$\n\n$v^2 = v_0^2 + 2a\\Delta x$'},
+    {id:uid(), title:'Calculus links', images:{}, body:'Velocity is the derivative of position:\n$$v(t) = \\frac{dx}{dt}$$\nDisplacement from velocity:\n$$\\Delta x = \\int_{t_1}^{t_2} v(t)\\,dt$$\n- Area under $a(t)$ gives $\\Delta v$'}
+  ]}
+]});
+
+let state = LS.get('pn_state', null) || SAMPLE();
+let cfg = LS.get('pn_cfg', {user:'andrewty8', repo:'pocket-notes', token:''});
+let view = {name:'home', set:null, page:null};
+let photoMode = 'hand';
+
+function save() { state.updatedAt = Date.now(); LS.set('pn_state', state); chip(); }
+function chip() {
+  const c = $('#chip'), dirty = state.updatedAt > state.publishedAt;
+  c.textContent = dirty ? 'Not published' : 'Up to date';
+  c.className = 'chip' + (dirty ? ' dirty' : '');
+}
+let tt;
+function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), ms); }
+
+/* ---------- geometry and fonts ---------- */
+function geo() {
+  const m = MODELS.find(x => x.id === state.model) || MODELS[1];
+  const D = m.d;
+  return {D, W: Math.round(D * 0.76 / 2) * 2, F: Math.max(13, Math.round(D * 0.056))};
+}
+const FAM = 'PNInter, system-ui, -apple-system, sans-serif';
+const fontsReady = (async () => {
+  try {
+    const base = 'https://cdn.jsdelivr.net/npm/@fontsource/inter@5.0.16/files/';
+    const a = new FontFace('PNInter', `url(${base}inter-latin-500-normal.woff2)`, {weight:'500'});
+    const b = new FontFace('PNInter', `url(${base}inter-latin-700-normal.woff2)`, {weight:'700'});
+    await Promise.all([a.load(), b.load()]);
+    document.fonts.add(a); document.fonts.add(b);
+  } catch (e) {}
+})();
+const fontStr = (fs, bold) => `${bold ? 700 : 500} ${Math.round(fs)}px ${FAM}`;
+const mctx = document.createElement('canvas').getContext('2d');
+
+/* ---------- math via MathJax SVG ---------- */
+function mjReady() {
+  return new Promise(res => {
+    const t = () => (window.MathJax && MathJax.startup && MathJax.startup.promise && MathJax.tex2svg)
+      ? MathJax.startup.promise.then(res) : setTimeout(t, 80);
+    t();
+  });
+}
+const mathCache = new Map();
+function mathImg(tex, display, F) {
+  const key = (display ? 'D' : 'I') + F + '|' + tex;
+  if (mathCache.has(key)) return mathCache.get(key);
+  const p = (async () => {
+    await mjReady();
+    let svg, err = false;
+    try {
+      const node = MathJax.tex2svg(display ? tex : '\\displaystyle ' + tex, {display});
+      svg = node.querySelector('svg');
+      err = !!svg.querySelector('[data-mml-node="merror"]');
+    } catch (e) { return null; }
+    const ex = F * 0.5;
+    const wEx = parseFloat(svg.getAttribute('width')) || 1, hEx = parseFloat(svg.getAttribute('height')) || 1;
+    const m = (svg.getAttribute('style') || '').match(/vertical-align:\s*(-?[\d.]+)ex/);
+    const va = m ? parseFloat(m[1]) : 0;
+    const w = Math.max(1, wEx * ex), h = Math.max(1, hEx * ex);
+    svg.setAttribute('width', w); svg.setAttribute('height', h); svg.removeAttribute('style');
+    const s = new XMLSerializer().serializeToString(svg).replace(/currentColor/g, '#ffffff');
+    const img = new Image();
+    await new Promise((ok, bad) => { img.onload = ok; img.onerror = bad; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s); });
+    return {img, w, h, desc: -va * ex, asc: h + va * ex, err};
+  })().catch(() => null);
+  mathCache.set(key, p);
+  return p;
+}
+const imgCache = new Map();
+function dataImg(url) {
+  if (!imgCache.has(url)) imgCache.set(url, new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = url; }));
+  return imgCache.get(url);
+}
+
+/* ---------- layout ---------- */
+function inlineTokens(s) {
+  const out = [], re = /\$([^$]+)\$|\*\*([^*]+)\*\*/g; let last = 0, m;
+  while ((m = re.exec(s))) {
+    if (m.index > last) out.push({t: s.slice(last, m.index)});
+    if (m[1] != null) out.push({m: m[1]}); else out.push({t: m[2], b: true});
+    last = re.lastIndex;
+  }
+  if (last < s.length) out.push({t: s.slice(last)});
+  return out.map(o => o.t != null ? {...o, t: o.t.replace(/\u0001/g, '$')} : o);
+}
+
+async function addPara(ops, toks, y, g, opt = {}) {
+  const fs = g.F * (opt.scale || 1), ind = opt.indent || 0, W = g.W - ind;
+  const items = [];
+  for (const tk of toks) {
+    if (tk.m != null) {
+      const r = await mathImg(tk.m.replace(/\u0001/g, '\\$'), false, fs);
+      if (!r) { opt.errors && opt.errors.push(tk.m); continue; }
+      if (r.err && opt.errors) opt.errors.push(tk.m);
+      const k = Math.min(1, W / r.w);
+      items.push({k:'m', img:r.img, w:r.w * k, asc:r.asc * k, desc:r.desc * k});
+    } else {
+      const font = fontStr(fs, tk.b || opt.bold); mctx.font = font;
+      for (const piece of tk.t.split(/(\s+)/)) {
+        if (!piece) continue;
+        const sp = /^\s+$/.test(piece), t = sp ? ' ' : piece;
+        items.push({k:'t', t, sp, font, w: mctx.measureText(t).width, asc: fs * 0.92, desc: fs * 0.28});
+      }
+    }
+  }
+  const lines = []; let cur = [], x = 0;
+  for (const it of items) {
+    if (it.sp && !cur.length) continue;
+    if (!it.sp && cur.length && x + it.w > W) { lines.push(cur); cur = []; x = 0; }
+    it.x = x; cur.push(it); x += it.w;
+  }
+  if (cur.length) lines.push(cur);
+  let first = true;
+  for (const L of lines) {
+    while (L.length && L[L.length - 1].sp) L.pop();
+    const asc = Math.max(fs * 0.92, ...L.map(i => i.asc)), desc = Math.max(fs * 0.28, ...L.map(i => i.desc));
+    const base = y + asc;
+    if (first && opt.bullet) ops.push({k:'t', t:'•', font: fontStr(fs, true), x: Math.round(fs * 0.15), y: base});
+    for (const it of L) {
+      if (it.k === 't') { if (!it.sp) ops.push({k:'t', t: it.t, font: it.font, x: ind + it.x, y: base}); }
+      else ops.push({k:'img', img: it.img, x: ind + it.x, y: base - it.asc, w: it.w, h: it.asc + it.desc});
+    }
+    y = base + desc + Math.round(fs * 0.2); first = false;
+  }
+  return y;
+}
+
+async function layoutPage(page, g, errors) {
+  const F = g.F, ops = []; let y = 0;
+  if (page.title.trim()) {
+    y = await addPara(ops, [{t: page.title.trim(), b: true}], y, g, {scale: 1.12});
+    ops.push({k:'rule', y: y + Math.round(F * 0.1)});
+    y += Math.round(F * 0.55);
+  }
+  const body = (page.body || '').replace(/\\\$/g, '\u0001');
+  const parts = body.split(/\$\$([\s\S]+?)\$\$/);
+  for (let p = 0; p < parts.length; p++) {
+    if (p % 2) {
+      const r = await mathImg(parts[p].trim().replace(/\u0001/g, '\\$'), true, F);
+      if (!r) { errors.push(parts[p]); continue; }
+      if (r.err) errors.push(parts[p]);
+      const k = Math.min(1, g.W / r.w), w = r.w * k, h = r.h * k;
+      y += Math.round(F * 0.25);
+      ops.push({k:'img', img: r.img, x: (g.W - w) / 2, y, w, h});
+      y += h + Math.round(F * 0.35);
+      continue;
+    }
+    let t = parts[p];
+    if (p > 0) t = t.replace(/^[ \t]*\n/, '');
+    if (p < parts.length - 1) t = t.replace(/\n[ \t]*$/, '');
+    if (!t) continue;
+    for (const raw of t.split('\n')) {
+      const ln = raw.trim();
+      if (!ln) { y += Math.round(F * 0.5); continue; }
+      const im = ln.match(/^\[\[img:(\w+)\]\]$/);
+      if (im) {
+        const url = page.images && page.images[im[1]];
+        const img = url && await dataImg(url);
+        if (img) { const h = img.height * g.W / img.width; ops.push({k:'img', img, x:0, y, w:g.W, h}); y += h + Math.round(F * 0.3); }
+        continue;
+      }
+      if (ln.startsWith('# ')) { y = await addPara(ops, inlineTokens(ln.slice(2)), y, g, {bold:true, scale:1.05, errors}); continue; }
+      if (/^[-*] /.test(ln)) { y = await addPara(ops, inlineTokens(ln.slice(2)), y, g, {bullet:true, indent: Math.round(F * 0.9), errors}); continue; }
+      y = await addPara(ops, inlineTokens(ln), y, g, {errors});
+    }
+  }
+  y += Math.round(F * 0.6);
+  ops.push({k:'sep', y});
+  y += Math.round(F * 1.1);
+  return {ops, h: Math.ceil(y)};
+}
+
+async function renderPage(page, g) {
+  await fontsReady;
+  const errors = [];
+  const {ops, h} = await layoutPage(page, g, errors);
+  const c = document.createElement('canvas'); c.width = g.W; c.height = Math.max(1, h);
+  const x = c.getContext('2d', {willReadFrequently: true});
+  x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
+  for (const o of ops) {
+    if (o.k === 't') { x.font = o.font; x.fillStyle = '#fff'; x.fillText(o.t, o.x, o.y); }
+    else if (o.k === 'img') x.drawImage(o.img, o.x, o.y, o.w, o.h);
+    else if (o.k === 'rule') { x.fillStyle = '#8a8a8a'; x.fillRect(0, o.y, g.W, Math.max(2, Math.round(g.F / 12))); }
+    else if (o.k === 'sep') { x.fillStyle = '#777'; x.fillRect(g.W * 0.38, o.y, g.W * 0.24, 2); }
+  }
+  return {q: quantize(x, c.width, c.height, state.quality), W: c.width, H: c.height, errors};
+}
+
+/* ---------- watch bitmap format ----------
+   4 gray levels. Pixels are run-length coded row-major across the whole chunk.
+   byte = level<<6 | v.  Level 1..3: run length v+1 (1..64).
+   Level 0 (black): v<48 -> length v+1; v>=48 -> length (v-46)*48 (96..816). */
+function quantize(ctx, W, H, mode) {
+  const d = ctx.getImageData(0, 0, W, H).data, q = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) {
+    const L = d[i*4] * 0.3 + d[i*4+1] * 0.59 + d[i*4+2] * 0.11;
+    q[i] = mode === 'sharp' ? (L >= 96 ? 3 : 0) : (L < 36 ? 0 : L < 100 ? 1 : L < 170 ? 2 : 3);
+  }
+  return q;
+}
+function encodeRange(q, W, r0, r1) {
+  const out = []; let i = r0 * W; const end = r1 * W;
+  while (i < end) {
+    const lv = q[i]; let j = i + 1;
+    while (j < end && q[j] === lv) j++;
+    let L = j - i;
+    if (lv === 0) {
+      if (j === end) break;
+      while (L > 0) {
+        if (L >= 96) { const k = Math.min(17, Math.floor(L / 48)); out.push(k + 46); L -= k * 48; }
+        else { const t = Math.min(L, 48); out.push(t - 1); L -= t; }
+      }
+    } else {
+      while (L > 0) { const t = Math.min(L, 64); out.push((lv << 6) | (t - 1)); L -= t; }
+    }
+    i = j;
+  }
+  if (!out.length) out.push(0);
+  return Uint8Array.from(out);
+}
+function chunkify(q, W, H) {
+  const cost = []; for (let r = 0; r < H; r++) cost.push(encodeRange(q, W, r, r + 1).length + 1);
+  const chunks = []; let r0 = 0;
+  while (r0 < H) {
+    let r1 = r0, c = 0;
+    while (r1 < H && r1 - r0 < 120 && (r1 === r0 || c + cost[r1] <= 1400)) { c += cost[r1]; r1++; }
+    chunks.push({bytes: encodeRange(q, W, r0, r1), h: r1 - r0});
+    r0 = r1;
+  }
+  return chunks;
+}
+async function hashOf(bytes, W, h) {
+  const b = new Uint8Array(bytes.length + 4); b.set(bytes);
+  b[bytes.length] = W >> 8; b[bytes.length+1] = W & 255; b[bytes.length+2] = h >> 8; b[bytes.length+3] = h & 255;
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', b));
+  return [...d.slice(0, 8)].map(v => v.toString(16).padStart(2, '0')).join('');
+}
+function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+
+async function buildAll(progress) {
+  const g = geo(); let idx = `PN1 ${g.W}\n`; const files = new Map(); let n = 0, tot = 0;
+  state.sets.forEach(s => tot += s.pages.length);
+  for (const s of state.sets) {
+    idx += `S ${(s.name || 'Untitled').replace(/[\r\n]+/g, ' ').trim() || 'Untitled'}\n`;
+    for (const p of s.pages) {
+      progress && progress(`Rendering ${++n}/${tot}`);
+      idx += 'P\n';
+      const r = await renderPage(p, g);
+      for (const c of chunkify(r.q, r.W, r.H)) {
+        const h = await hashOf(c.bytes, r.W, c.h);
+        idx += `C ${h} ${c.h}\n`;
+        files.set(`notes/c/${h}.txt`, b64(c.bytes));
+      }
+    }
+  }
+  return {idx, files};
+}
+
+/* ---------- GitHub ---------- */
+async function gh(path, opt = {}) {
+  const r = await fetch(`https://api.github.com/repos/${cfg.user}/${cfg.repo}${path}`, {
+    method: opt.method || 'GET',
+    headers: {Authorization: 'Bearer ' + cfg.token, Accept: opt.accept || 'application/vnd.github+json', ...(opt.body ? {'Content-Type': 'application/json'} : {})},
+    body: opt.body ? JSON.stringify(opt.body) : undefined
+  });
+  if (opt.allow404 && r.status === 404) return null;
+  if (!r.ok) {
+    let m = ''; try { m = (await r.json()).message; } catch (e) {}
+    throw new Error(r.status === 401 ? 'GitHub rejected the token' : r.status === 404 ? 'Repo not found (check name and token access)' : r.status === 409 ? 'Repo is empty: add a README on GitHub first' : `GitHub ${r.status}: ${m}`);
+  }
+  return opt.accept === 'application/vnd.github.raw' ? r.text() : r.json();
+}
+async function publish() {
+  if (!cfg.token) { toast('Add your GitHub token in Settings first'); go('settings'); return; }
+  const b = $('#pub'); b.disabled = true;
+  try {
+    const {idx, files} = await buildAll(m => b.textContent = m);
+    b.textContent = 'Uploading…';
+    const ref = await gh('/git/ref/heads/main');
+    const head = ref.object.sha;
+    const commit = await gh('/git/commits/' + head);
+    const tree = await gh(`/git/trees/${commit.tree.sha}?recursive=1`);
+    const have = new Set(tree.tree.filter(e => e.path.startsWith('notes/c/')).map(e => e.path));
+    const entries = [];
+    for (const [path, content] of files) if (!have.has(path)) entries.push({path, mode:'100644', type:'blob', content});
+    for (const path of have) if (!files.has(path)) entries.push({path, mode:'100644', type:'blob', sha:null});
+    entries.push({path:'notes/index.txt', mode:'100644', type:'blob', content: idx});
+    const src = {...state, publishedAt: Date.now()};
+    entries.push({path:'notes/source.json', mode:'100644', type:'blob', content: JSON.stringify(src)});
+    const nt = await gh('/git/trees', {method:'POST', body:{base_tree: commit.tree.sha, tree: entries}});
+    const nc = await gh('/git/commits', {method:'POST', body:{message:'Update notes', tree: nt.sha, parents:[head]}});
+    await gh('/git/refs/heads/main', {method:'PATCH', body:{sha: nc.sha}});
+    state.publishedAt = src.publishedAt; state.updatedAt = Math.min(state.updatedAt, state.publishedAt);
+    LS.set('pn_state', state); chip();
+    toast('Published. Open the app on your watch and choose Sync now.', 4000);
+  } catch (e) { toast(e.message || String(e), 5000); }
+  b.disabled = false; b.textContent = 'Publish';
+}
+async function loadRemote(force) {
+  if (!cfg.token) return;
+  try {
+    const t = await gh('/contents/notes/source.json', {accept:'application/vnd.github.raw', allow404:true});
+    if (!t) { if (force) toast('Nothing published yet'); return; }
+    const remote = JSON.parse(t);
+    if (force || (remote.publishedAt || 0) > Math.max(state.updatedAt, state.publishedAt)) {
+      state = remote; LS.set('pn_state', state); render(); chip();
+      toast('Loaded notes from GitHub');
+    }
+  } catch (e) { if (force) toast(e.message, 4000); }
+}
+
+/* ---------- photos ---------- */
+async function processPhoto(file, mode) {
+  const bmp = await createImageBitmap(file);
+  const tw = Math.min(600, bmp.width), th = Math.round(bmp.height * tw / bmp.width);
+  const c = document.createElement('canvas'); c.width = tw; c.height = th;
+  const x = c.getContext('2d', {willReadFrequently: true}); x.drawImage(bmp, 0, 0, tw, th);
+  const im = x.getImageData(0, 0, tw, th), p = im.data, n = tw * th, gr = new Float32Array(n);
+  for (let i = 0; i < n; i++) gr[i] = p[i*4] * 0.3 + p[i*4+1] * 0.59 + p[i*4+2] * 0.11;
+  const out = new Uint8ClampedArray(n);
+  if (mode === 'hand') {
+    const I = new Float64Array((tw + 1) * (th + 1));
+    for (let yy = 0; yy < th; yy++) { let row = 0; for (let xx = 0; xx < tw; xx++) { row += gr[yy*tw+xx]; I[(yy+1)*(tw+1)+xx+1] = I[yy*(tw+1)+xx+1] + row; } }
+    const s = Math.max(8, Math.round(tw / 10)) >> 1;
+    for (let yy = 0; yy < th; yy++) for (let xx = 0; xx < tw; xx++) {
+      const x1 = Math.max(0, xx - s), x2 = Math.min(tw - 1, xx + s), y1 = Math.max(0, yy - s), y2 = Math.min(th - 1, yy + s);
+      const cnt = (x2 - x1 + 1) * (y2 - y1 + 1);
+      const sum = I[(y2+1)*(tw+1)+x2+1] - I[y1*(tw+1)+x2+1] - I[(y2+1)*(tw+1)+x1] + I[y1*(tw+1)+x1];
+      out[yy*tw+xx] = gr[yy*tw+xx] * cnt < sum * 0.85 ? 255 : 0;
+    }
+  } else {
+    const srt = Array.from(gr).sort((a, b) => a - b), lo = srt[Math.floor(n * 0.02)], hi = srt[Math.floor(n * 0.98)] || 255;
+    for (let i = 0; i < n; i++) out[i] = Math.max(0, Math.min(255, (gr[i] - lo) / Math.max(1, hi - lo) * 255));
+  }
+  let bx0 = 0, by0 = 0, bx1 = tw - 1, by1 = th - 1;
+  if (mode === 'hand') {
+    bx0 = tw; by0 = th; bx1 = -1; by1 = -1;
+    for (let yy = 0; yy < th; yy++) for (let xx = 0; xx < tw; xx++) if (out[yy*tw+xx]) { if (xx < bx0) bx0 = xx; if (xx > bx1) bx1 = xx; if (yy < by0) by0 = yy; if (yy > by1) by1 = yy; }
+    if (bx1 < 0) { bx0 = 0; by0 = 0; bx1 = tw - 1; by1 = th - 1; }
+    bx0 = Math.max(0, bx0 - 8); by0 = Math.max(0, by0 - 8); bx1 = Math.min(tw - 1, bx1 + 8); by1 = Math.min(th - 1, by1 + 8);
+  }
+  for (let i = 0; i < n; i++) { p[i*4] = p[i*4+1] = p[i*4+2] = out[i]; p[i*4+3] = 255; }
+  x.putImageData(im, 0, 0);
+  const o = document.createElement('canvas'); o.width = bx1 - bx0 + 1; o.height = by1 - by0 + 1;
+  o.getContext('2d').drawImage(c, bx0, by0, o.width, o.height, 0, 0, o.width, o.height);
+  return o.toDataURL('image/png');
+}
+
+/* ---------- views ---------- */
+const curSet = () => state.sets.find(s => s.id === view.set);
+const curPage = () => { const s = curSet(); return s && s.pages.find(p => p.id === view.page); };
+function go(name, set, page) { view = {name, set: set ?? view.set, page: page ?? view.page}; render(); scrollTo(0, 0); }
+
+function render() {
+  const app = $('#app');
+  $('#back').hidden = view.name === 'home';
+  if (view.name === 'home') {
+    $('#ttl').textContent = 'Pocket Notes';
+    app.innerHTML = state.sets.map(s => `
+      <div class="card"><button class="setc" data-open="${s.id}" style="background:none;border:0;padding:0">
+        <span class="grow"><b>${esc(s.name || 'Untitled')}</b><small>${s.pages.length} page${s.pages.length === 1 ? '' : 's'}${s.sample ? ' · sample set, edit or delete it' : ''}</small></span><span aria-hidden="true">›</span>
+      </button></div>`).join('') +
+      `<button class="add" id="addSet">+ New set</button>
+      <p class="hint" style="margin-top:18px">Make a set for each class or unit, add pages of notes and formulas, then hit <b>Publish</b>. On the watch, open Pocket Notes and choose <b>Sync now</b>.</p>`;
+    app.querySelectorAll('[data-open]').forEach(b => b.onclick = () => go('set', b.dataset.open));
+    $('#addSet').onclick = () => { const s = {id: uid(), name: 'New set', pages: []}; state.sets.push(s); save(); go('set', s.id); };
+  }
+  else if (view.name === 'set') {
+    const s = curSet(); if (!s) return go('home');
+    $('#ttl').textContent = s.name || 'Set';
+    const i = state.sets.indexOf(s);
+    app.innerHTML = `
+      <label class="f" for="sname">Set name</label><input type="text" id="sname" value="${esc(s.name)}">
+      <h2 style="font-size:16px;margin:20px 0 8px">Pages</h2>
+      ${s.pages.map((p, k) => `<div class="card row">
+        <button class="setc grow" data-pg="${p.id}" style="background:none;border:0;padding:0"><span class="grow"><b>${esc(p.title || 'Untitled page')}</b><small>${esc((p.body || '').split('\n')[0].slice(0, 60))}</small></span></button>
+        <button class="mini" data-up="${k}" aria-label="Move up" ${k ? '' : 'disabled'}>↑</button>
+        <button class="mini" data-dn="${k}" aria-label="Move down" ${k < s.pages.length - 1 ? '' : 'disabled'}>↓</button></div>`).join('')}
+      <button class="add" id="addPage">+ Add page</button>
+      <div class="row" style="margin-top:24px;flex-wrap:wrap">
+        <button class="btn" id="sUp" ${i ? '' : 'disabled'}>Move set up</button>
+        <button class="btn" id="sDn" ${i < state.sets.length - 1 ? '' : 'disabled'}>Move set down</button>
+        <span class="grow"></span><button class="btn warn" id="delSet">Delete set</button>
+      </div>`;
+    $('#sname').oninput = e => { s.name = e.target.value; delete s.sample; $('#ttl').textContent = s.name; save(); };
+    app.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => go('page', s.id, b.dataset.pg));
+    const mv = (arr, a, b) => { [arr[a], arr[b]] = [arr[b], arr[a]]; save(); render(); };
+    app.querySelectorAll('[data-up]').forEach(b => b.onclick = () => mv(s.pages, +b.dataset.up, +b.dataset.up - 1));
+    app.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => mv(s.pages, +b.dataset.dn, +b.dataset.dn + 1));
+    $('#sUp').onclick = () => mv(state.sets, i, i - 1);
+    $('#sDn').onclick = () => mv(state.sets, i, i + 1);
+    $('#addPage').onclick = () => { const p = {id: uid(), title: '', body: '', images: {}}; s.pages.push(p); save(); go('page', s.id, p.id); };
+    confirmBtn($('#delSet'), () => { state.sets.splice(i, 1); save(); go('home'); });
+  }
+  else if (view.name === 'page') renderPageView(app);
+  else if (view.name === 'settings') renderSettings(app);
+}
+
+function confirmBtn(b, fn) {
+  let armed = false;
+  b.onclick = () => { if (armed) return fn(); armed = true; const t = b.textContent; b.textContent = 'Tap again to delete'; setTimeout(() => { armed = false; b.textContent = t; }, 3000); };
+}
+
+const SNIPS = [['a⁄b','\\frac{|}{}'],['∫','\\int_{|}^{} \\,dx'],['√','\\sqrt{|}'],['xⁿ','^{|}'],['xₙ','_{|}'],['d/dx','\\frac{d|}{dx}'],['∂','\\partial '],['Σ','\\sum_{|}^{}'],['lim','\\lim_{x \\to |}'],['v⃗','\\vec{|}'],['Δ','\\Delta '],['θ','\\theta '],['ω','\\omega '],['α','\\alpha '],['λ','\\lambda '],['μ','\\mu '],['π','\\pi '],['ρ','\\rho '],['τ','\\tau '],['±','\\pm '],['·','\\cdot '],['×','\\times '],['≈','\\approx '],['≤','\\le '],['≥','\\ge '],['∞','\\infty '],['°','^\\circ '],['→','\\to ']];
+
+function renderPageView(app) {
+  const s = curSet(), p = curPage(); if (!p) return go('set');
+  $('#ttl').textContent = p.title || 'Page';
+  app.innerHTML = `
+    <label class="f" for="ptitle">Page title</label><input type="text" id="ptitle" value="${esc(p.title)}" placeholder="e.g. Rotational motion">
+    <label class="f" for="pbody">Notes</label>
+    <div class="tools" role="toolbar" aria-label="Insert math">
+      <button class="wide" data-raw="\n$$|$$\n">Big formula</button>
+      <button class="wide" data-raw="\n- |">Bullet</button>
+      <button class="wide" data-raw="\n# |">Heading</button>
+      <button class="wide" id="photo">Photo</button>
+      ${SNIPS.map(([l, t], k) => `<button data-s="${k}" aria-label="${esc(t.replace('|', ''))}">${l}</button>`).join('')}
+    </div>
+    <textarea id="pbody" spellcheck="false" placeholder="Type notes. Put math between $ signs, like $\\frac{1}{2}mv^2$">${esc(p.body)}</textarea>
+    <p class="hint">Math goes between <code>$…$</code>; a line of <code>$$…$$</code> is a big centered formula. <code>- </code> makes a bullet, <code># </code> a heading, <code>**bold**</code> bolds. Type <code>\\$</code> for a dollar sign.</p>
+    <div class="row" style="gap:8px"><span class="hint">Photo type</span><div class="seg grow" id="pm">
+      <button data-m="hand" class="${photoMode === 'hand' ? 'on' : ''}">Handwriting on paper</button><button data-m="pic" class="${photoMode === 'pic' ? 'on' : ''}">Picture / graph</button></div></div>
+    <div class="watchwrap"><div class="watch" id="watch"><div class="sc" id="sc"><canvas id="pv"></canvas></div></div>
+      <span class="hint" id="pvnote">Preview at your watch's real resolution. Scroll inside the watch.</span><span class="err" id="pverr"></span></div>
+    <div class="row"><button class="btn" id="prevPg">‹ Previous page</button><span class="grow"></span><button class="btn" id="nextPg">Next page ›</button></div>
+    <div class="row" style="margin-top:16px"><span class="grow"></span><button class="btn warn" id="delPg">Delete page</button></div>`;
+  const ta = $('#pbody');
+  $('#ptitle').oninput = e => { p.title = e.target.value; $('#ttl').textContent = p.title || 'Page'; save(); schedule(); };
+  ta.oninput = () => { p.body = ta.value; save(); schedule(); };
+  const ins = (snip, wrap) => {
+    const a = ta.selectionStart, b = ta.selectionEnd, before = ta.value.slice(0, a), sel = ta.value.slice(a, b);
+    let text = snip;
+    if (wrap) {
+      const cl = before.replace(/\\\$/g, ''), dd = (cl.match(/\$\$/g) || []).length;
+      const singles = (cl.replace(/\$\$/g, '').match(/\$/g) || []).length;
+      if (dd % 2 === 0 && singles % 2 === 0) text = '$' + snip + '$';
+    }
+    const cur = text.indexOf('|'); text = text.replace('|', sel);
+    ta.value = before + text + ta.value.slice(b);
+    const pos = a + (cur < 0 ? text.length : cur + sel.length);
+    ta.focus(); ta.setSelectionRange(pos, pos); ta.oninput();
+  };
+  app.querySelectorAll('[data-s]').forEach(b => b.onclick = () => ins(SNIPS[+b.dataset.s][1], true));
+  app.querySelectorAll('[data-raw]').forEach(b => b.onclick = () => ins(b.dataset.raw, false));
+  app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { photoMode = b.dataset.m; app.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', x === b)); });
+  $('#photo').onclick = () => $('#file').click();
+  $('#file').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    toast('Processing photo…');
+    try { const url = await processPhoto(f, photoMode); const id = uid(); p.images = p.images || {}; p.images[id] = url; ins(`\n[[img:${id}]]\n|`, false); }
+    catch (err) { toast('Could not read that photo'); }
+  };
+  const k = s.pages.indexOf(p);
+  $('#prevPg').disabled = k === 0; $('#nextPg').disabled = k === s.pages.length - 1;
+  $('#prevPg').onclick = () => go('page', s.id, s.pages[k - 1].id);
+  $('#nextPg').onclick = () => go('page', s.id, s.pages[k + 1].id);
+  confirmBtn($('#delPg'), () => { s.pages.splice(k, 1); save(); go('set'); });
+  drawPreview();
+}
+
+let pvTimer, pvSeq = 0;
+function schedule() { clearTimeout(pvTimer); pvTimer = setTimeout(drawPreview, 280); }
+async function drawPreview() {
+  const p = curPage(); if (!p || !$('#pv')) return;
+  const seq = ++pvSeq, g = geo();
+  const r = await renderPage(p, g);
+  if (seq !== pvSeq || !$('#pv')) return;
+  const S = Math.min(320, window.innerWidth - 60), k = S / g.D;
+  const w = $('#watch'); w.style.width = w.style.height = S + 'px';
+  const cv = $('#pv'); cv.width = r.W; cv.height = r.H;
+  const ctx = cv.getContext('2d'), im = ctx.createImageData(r.W, r.H), lv = [0, 85, 170, 255];
+  for (let i = 0; i < r.q.length; i++) { const v = lv[r.q[i]]; im.data[i*4] = im.data[i*4+1] = im.data[i*4+2] = v; im.data[i*4+3] = 255; }
+  ctx.putImageData(im, 0, 0);
+  cv.style.width = r.W * k + 'px'; cv.style.height = r.H * k + 'px';
+  cv.style.margin = `${g.D * 0.18 * k}px 0 ${g.D * 0.2 * k}px ${(g.D - r.W) / 2 * k}px`;
+  $('#pverr').textContent = r.errors.length ? 'Check this math: ' + r.errors.map(e => '$' + e.trim() + '$').join(', ') : '';
+}
+
+function renderSettings(app) {
+  $('#ttl').textContent = 'Settings';
+  app.innerHTML = `
+    <div class="card">
+      <label class="f" for="model" style="margin-top:0">Watch screen</label>
+      <select id="model">${MODELS.map(m => `<option value="${m.id}" ${m.id === state.model ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select>
+      <label class="f">Text style</label>
+      <div class="seg"><button data-q="smooth" class="${state.quality === 'smooth' ? 'on' : ''}">Smooth (4 grays)</button><button data-q="sharp" class="${state.quality === 'sharp' ? 'on' : ''}">Sharp (fits more notes)</button></div>
+      <p class="hint">Smooth looks nicer on bright AMOLED screens. Sharp files are about half the size, so pick it if the watch says storage is full.</p>
+    </div>
+    <div class="card">
+      <h2 style="font-size:16px;margin:0">GitHub</h2>
+      <label class="f" for="u">Username</label><input type="text" id="u" value="${esc(cfg.user)}" autocapitalize="off">
+      <label class="f" for="r">Repository</label><input type="text" id="r" value="${esc(cfg.repo)}" autocapitalize="off">
+      <label class="f" for="t">Access token</label><input type="password" id="t" value="${esc(cfg.token)}" placeholder="github_pat_…" autocomplete="off">
+      <p class="hint">The token stays in this browser only. Make it at GitHub → Settings → Developer settings → Fine-grained tokens, give it access to just this repository, and set <b>Contents</b> to Read and write.</p>
+      <div class="row" style="flex-wrap:wrap"><button class="btn" id="test">Test connection</button><button class="btn" id="pull">Load notes from GitHub</button></div>
+    </div>
+    <div class="card">
+      <h2 style="font-size:16px;margin:0">Backup</h2>
+      <p class="hint">Your notes are also saved in <code>notes/source.json</code> every time you publish.</p>
+      <button class="btn" id="copy">Copy backup to clipboard</button>
+    </div>`;
+  $('#model').onchange = e => { state.model = e.target.value; mathCache.clear(); save(); };
+  app.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { state.quality = b.dataset.q; save(); render(); });
+  const upd = () => { cfg = {user: $('#u').value.trim(), repo: $('#r').value.trim(), token: $('#t').value.trim()}; LS.set('pn_cfg', cfg); };
+  ['#u', '#r', '#t'].forEach(id => $(id).oninput = upd);
+  $('#test').onclick = async () => { try { const ref = await gh('/git/ref/heads/main'); toast('Connected. Latest commit ' + ref.object.sha.slice(0, 7)); } catch (e) { toast(e.message, 4000); } };
+  $('#pull').onclick = () => loadRemote(true);
+  $('#copy').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify(state)); toast('Copied'); } catch (e) { toast('Clipboard blocked by the browser'); } };
+}
+
+$('#back').onclick = () => go(view.name === 'page' ? 'set' : 'home');
+$('#gear').onclick = () => go('settings');
+$('#pub').onclick = publish;
+chip(); render(); loadRemote(false);
+}
+</script>
+</body>
+</html>

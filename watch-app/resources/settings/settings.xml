@@ -1,0 +1,8 @@
+<settings>
+    <setting propertyKey="@Properties.GitHubUser" title="@Strings.UserTitle">
+        <settingConfig type="alphaNumeric"/>
+    </setting>
+    <setting propertyKey="@Properties.Repo" title="@Strings.RepoTitle">
+        <settingConfig type="alphaNumeric"/>
+    </setting>
+</settings>
