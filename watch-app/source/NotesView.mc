@@ -142,7 +142,7 @@ class NotesView extends WatchUi.View {
         var bytes = StringUtil.convertEncodedString(data, {
             :fromRepresentation => StringUtil.REPRESENTATION_STRING_BASE64,
             :toRepresentation => StringUtil.REPRESENTATION_BYTE_ARRAY
-        });
+        }) as ByteArray;
         var w = contentW;
         var h = heights[i];
         var opts = {:width => w, :height => h, :palette => COLORS};

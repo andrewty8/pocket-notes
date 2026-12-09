@@ -52,7 +52,9 @@ module NotesStore {
         var head = lines[0];
         var w = head.substring(4, head.length()).toNumber();
         var sets = [];
-        var cur = null;
+        var curC = [] as Array;
+        var curP = [] as Array;
+        var started = false;
         for (var i = 1; i < lines.size(); i++) {
             var ln = lines[i];
             if (ln.length() < 1) {
@@ -61,14 +63,16 @@ module NotesStore {
             var t = ln.substring(0, 1);
             if (t.equals("S")) {
                 var name = ln.length() > 2 ? ln.substring(2, ln.length()) : "Untitled";
-                cur = {"n" => name, "c" => [], "p" => []};
-                sets.add(cur);
-            } else if (t.equals("P") && cur != null) {
-                cur["p"].add(cur["c"].size());
-            } else if (t.equals("C") && cur != null && ln.length() > 19) {
+                curC = [];
+                curP = [];
+                started = true;
+                sets.add({"n" => name, "c" => curC, "p" => curP});
+            } else if (t.equals("P") && started) {
+                curP.add(curC.size());
+            } else if (t.equals("C") && started && ln.length() > 19) {
                 var hash = ln.substring(2, 18);
                 var h = ln.substring(19, ln.length()).toNumber();
-                cur["c"].add([hash, h]);
+                curC.add([hash, h]);
             }
         }
         return {"w" => w, "s" => sets};

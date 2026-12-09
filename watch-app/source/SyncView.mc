@@ -63,7 +63,7 @@ class SyncView extends WatchUi.View {
         );
     }
 
-    function onRef(code, data) {
+    function onRef(code as Number, data) as Void {
         if (code < 0) {
             fail(code);
             return;
@@ -81,7 +81,7 @@ class SyncView extends WatchUi.View {
         Communications.makeWebRequest(rawBase() + "index.txt", null, textOpts(), method(:onIndex));
     }
 
-    function onIndex(code, data) {
+    function onIndex(code as Number, data) as Void {
         if (code != 200 || !(data instanceof Lang.String)) {
             fail(code);
             return;
@@ -133,7 +133,7 @@ class SyncView extends WatchUi.View {
         Communications.makeWebRequest(rawBase() + "c/" + todo[pos] + ".txt", null, textOpts(), method(:onChunk));
     }
 
-    function onChunk(code, data) {
+    function onChunk(code as Number, data) as Void {
         if (code != 200 || !(data instanceof Lang.String)) {
             fail(code);
             return;
