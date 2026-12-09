@@ -2,6 +2,7 @@ import Toybox.Application;
 import Toybox.Communications;
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.PersistedContent;
 import Toybox.Time;
 import Toybox.WatchUi;
 
@@ -63,7 +64,7 @@ class SyncView extends WatchUi.View {
         );
     }
 
-    function onRef(code as Number, data) as Void {
+    function onRef(code as Number, data as Null or Dictionary or String or ByteArray or PersistedContent.Iterator) as Void {
         if (code < 0) {
             fail(code);
             return;
@@ -81,7 +82,7 @@ class SyncView extends WatchUi.View {
         Communications.makeWebRequest(rawBase() + "index.txt", null, textOpts(), method(:onIndex));
     }
 
-    function onIndex(code as Number, data) as Void {
+    function onIndex(code as Number, data as Null or Dictionary or String or ByteArray or PersistedContent.Iterator) as Void {
         if (code != 200 || !(data instanceof Lang.String)) {
             fail(code);
             return;
@@ -133,7 +134,7 @@ class SyncView extends WatchUi.View {
         Communications.makeWebRequest(rawBase() + "c/" + todo[pos] + ".txt", null, textOpts(), method(:onChunk));
     }
 
-    function onChunk(code as Number, data) as Void {
+    function onChunk(code as Number, data as Null or Dictionary or String or ByteArray or PersistedContent.Iterator) as Void {
         if (code != 200 || !(data instanceof Lang.String)) {
             fail(code);
             return;
